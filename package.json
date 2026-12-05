@@ -24,6 +24,7 @@
     "@strapi/plugin-users-permissions": "5.51.1",
     "@strapi/provider-upload-cloudinary": "5.51.1",
     "@strapi/strapi": "5.51.1",
+    "@strapi/utils": "5.51.1",
     "documentation": "^14.0.3",
     "fs-extra": "^10.0.0",
     "jsonwebtoken": "^9.0.3",

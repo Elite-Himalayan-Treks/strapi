@@ -10,7 +10,7 @@ export default {
       handler: 'booking.config',
       config: {
         auth: false,
-        policies: [],
+        policies: ['global::booking-enabled'],
         middlewares: [],
       },
     },
@@ -19,7 +19,7 @@ export default {
       path: '/bookings/checkout',
       handler: 'booking.checkout',
       config: {
-        policies: [],
+        policies: ['global::booking-enabled'],
         middlewares: [],
       },
     },
@@ -28,7 +28,7 @@ export default {
       path: '/bookings/status',
       handler: 'booking.status',
       config: {
-        policies: [],
+        policies: ['global::booking-enabled'],
         middlewares: [],
       },
     },
@@ -37,7 +37,7 @@ export default {
       path: '/bookings/payment/confirm',
       handler: 'booking.confirmPayment',
       config: {
-        policies: [],
+        policies: ['global::booking-enabled'],
         middlewares: [],
       },
     },
@@ -46,7 +46,7 @@ export default {
       path: '/bookings/pay-balance',
       handler: 'booking.payBalance',
       config: {
-        policies: [],
+        policies: ['global::booking-enabled'],
         middlewares: [],
       },
     },
@@ -56,7 +56,7 @@ export default {
       handler: 'booking.paymentCallback',
       config: {
         auth: false,
-        policies: [],
+        policies: ['global::booking-enabled'],
         middlewares: [],
       },
     },

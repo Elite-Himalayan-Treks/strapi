@@ -1,4 +1,5 @@
 import type { Core } from '@strapi/strapi';
+import { isBookingEnabled } from './middlewares/booking-gate';
 
 type CmSettingsPatch = {
   mainField: string;
@@ -103,18 +104,27 @@ async function ensureBookingPublicPermissions(strapi: Core.Strapi) {
     return;
   }
 
-  const actions = [
+  const bookingActions = [
     'api::booking.booking.checkout',
     'api::booking.booking.status',
     'api::booking.booking.confirmPayment',
     'api::booking.booking.payBalance',
-    'api::company.company.find',
   ];
+  const actions = ['api::company.company.find', ...(isBookingEnabled() ? bookingActions : [])];
 
   const existing = await strapi
     .query('plugin::users-permissions.permission')
     .findMany({ where: { role: publicRole.id } });
   const existingActions = new Set(existing.map((p: { action: string }) => p.action));
+
+  // Booking is gated (agent.md 1.4): while BOOKING_ENABLED is off, the Public role must not hold booking permissions.
+  if (!isBookingEnabled()) {
+    for (const perm of existing as { id: number; action: string }[]) {
+      if (!perm.action.startsWith('api::booking.') && !perm.action.startsWith('api::payment.')) continue;
+      await strapi.query('plugin::users-permissions.permission').delete({ where: { id: perm.id } });
+      strapi.log.info(`[bootstrap] Revoked Public permission (BOOKING_ENABLED off): ${perm.action}`);
+    }
+  }
 
   for (const action of actions) {
     if (existingActions.has(action)) continue;

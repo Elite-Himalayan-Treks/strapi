@@ -6,11 +6,11 @@ import { factories } from '@strapi/strapi';
 
 export default factories.createCoreRouter('api::payment.payment', {
   config: {
-    find: {},
-    findOne: {},
-    create: {},
-    update: {},
-    delete: {},
+    find: { policies: ['global::booking-enabled'] },
+    findOne: { policies: ['global::booking-enabled'] },
+    create: { policies: ['global::booking-enabled'] },
+    update: { policies: ['global::booking-enabled'] },
+    delete: { policies: ['global::booking-enabled'] },
   },
   only: ['find', 'findOne', 'create', 'update', 'delete'],
 });

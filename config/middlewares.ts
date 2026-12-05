@@ -1,6 +1,6 @@
 import type { Core } from '@strapi/strapi';
 
-const config: Core.Config.Middlewares = [
+const config = ({ env }: Core.Config.Shared.ConfigParams): Core.Config.Middlewares => [
   'strapi::logger',
   'strapi::errors',
   {
@@ -18,7 +18,21 @@ const config: Core.Config.Middlewares = [
       },
     },
   },
-  'strapi::cors',
+  {
+    // Only the configured frontend origins may call the API from a browser (A-003).
+    // Production: set CORS_ORIGINS to the real domain(s), comma-separated.
+    name: 'strapi::cors',
+    config: {
+      origin: env
+        .array('CORS_ORIGINS', ['http://localhost:3000', 'http://localhost:3100'])
+        .map((o: string) => o.trim())
+        .filter(Boolean),
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'],
+      headers: ['Content-Type', 'Authorization', 'Origin', 'Accept'],
+      keepHeaderOnError: true,
+    },
+  },
+  'global::booking-gate',
   'strapi::poweredBy',
   'strapi::query',
   'strapi::body',
