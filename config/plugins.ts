@@ -33,6 +33,22 @@ const config = ({ env }: Core.Config.Shared.ConfigParams): Core.Config.Plugin =>
   },
   upload: {
     config: {
+      // Cloudinary when its credentials are set (D-007); otherwise Strapi's local provider (public/uploads).
+      ...(env('CLOUDINARY_CLOUD_NAME')
+        ? {
+            provider: 'cloudinary',
+            providerOptions: {
+              cloud_name: env('CLOUDINARY_CLOUD_NAME'),
+              api_key: env('CLOUDINARY_API_KEY'),
+              api_secret: env('CLOUDINARY_API_SECRET'),
+            },
+            actionOptions: {
+              upload: { folder: env('CLOUDINARY_FOLDER', 'elite-himalayan-treks') },
+              uploadStream: { folder: env('CLOUDINARY_FOLDER', 'elite-himalayan-treks') },
+              delete: {},
+            },
+          }
+        : {}),
       security: {
         allowedTypes: allowedMediaTypes,
         deniedTypes: deniedExecutableTypes,

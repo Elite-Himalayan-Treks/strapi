@@ -65,7 +65,10 @@ $RECYCLE.BIN/
 # Logs and databases
 ############################
 
-# .tmp
+.tmp/
+*.db
+*.db.bak-*
+*.db.empty-*
 # *.log
 # *.sql
 # *.sqlite
@@ -122,6 +125,8 @@ coverage
 ############################
 
 .env
+.env.local
+.env.*.local
 license.txt
 exports
 .strapi
@@ -129,3 +134,6 @@ dist
 build
 .strapi-updater.json
 .strapi-cloud.json
+# Env files: only .env.example is tracked
+.env*
+!.env.example
