@@ -136,7 +136,8 @@
       "default": "2c2p"
     },
     "payment_token": {
-      "type": "text"
+      "type": "text",
+      "private": true
     },
     "tran_ref": {
       "type": "string"
@@ -157,10 +158,12 @@
       "type": "text"
     },
     "admin_notes": {
-      "type": "text"
+      "type": "text",
+      "private": true
     },
     "frontend_return_url": {
-      "type": "string"
+      "type": "string",
+      "private": true
     },
     "source_page": {
       "type": "string"
@@ -170,7 +173,14 @@
       "default": false
     },
     "payment_raw": {
-      "type": "json"
+      "type": "json",
+      "private": true
+    },
+    "idempotency_key": {
+      "type": "string",
+      "maxLength": 100,
+      "unique": true,
+      "private": true
     }
   }
 }

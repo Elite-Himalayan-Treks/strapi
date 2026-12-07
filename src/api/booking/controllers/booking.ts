@@ -17,7 +17,16 @@ function httpError(
     typeof e.status === 'number' && e.status >= 400 && e.status < 600
       ? e.status
       : 500;
-  const message = e.message || 'Unexpected error';
+  // Client errors carry our own validation messages; server/gateway errors never leak internal details.
+  const message =
+    status < 500
+      ? e.message || 'Bad request'
+      : status === 503
+        ? 'Online payment is temporarily unavailable'
+        : 'Something went wrong. Please try again or contact us.';
+  if (status >= 500) {
+    strapi.log.error(`[booking] ${e.message || 'unexpected error'}`);
+  }
   ctx.status = status;
   ctx.body = {
     data: null,
@@ -69,6 +78,10 @@ export default factories.createCoreController(
             ? String(body.frontendReturnUrl)
             : undefined,
           locale: body.locale ? String(body.locale) : undefined,
+          idempotencyKey:
+            body.idempotencyKey != null
+              ? String(body.idempotencyKey)
+              : ctx.get('Idempotency-Key') || undefined,
         });
 
         ctx.body = { data: result };
@@ -124,30 +137,8 @@ export default factories.createCoreController(
           unknown
         >;
 
-        let gatewayInvoiceNo: string | undefined;
-
-        // Frontend may forward the JWT paymentResponse from 2C2P redirect
-        if (body.paymentResponse || body.payload) {
-          try {
-            const decoded = twoc2p.decodeIncomingPayload(
-              body as Record<string, unknown>,
-            );
-            if (decoded.invoiceNo) {
-              gatewayInvoiceNo = String(decoded.invoiceNo);
-              // Frontend codes like 2000 mean "inquire for full info"
-              if (decoded.respCode && decoded.respCode !== '2000') {
-                await strapi
-                  .service('api::booking.booking')
-                  .applyPaymentResult(gatewayInvoiceNo, decoded);
-              }
-            }
-          } catch (e) {
-            strapi.log.warn(
-              `[booking] frontend paymentResponse decode failed: ${(e as Error).message}`,
-            );
-          }
-        }
-
+        // The client's `paymentResponse` is ignored: payment state only changes from the signed server-to-server
+        // callback or our own 2C2P inquiry below.
         const invoiceNo = String(
           body.invoiceNo || body.invoice_no || ctx.query.invoiceNo || '',
         );
@@ -157,13 +148,14 @@ export default factories.createCoreController(
             ? String(ctx.query.email)
             : undefined;
 
-        if (!invoiceNo) {
-          return ctx.badRequest('invoiceNo is required');
+        // The email must match the booking: an invoice number alone never returns customer data (A-004).
+        if (!invoiceNo || !email) {
+          return ctx.badRequest('invoiceNo and email are required');
         }
 
         const result = await strapi
           .service('api::booking.booking')
-          .confirmFromFrontend(invoiceNo, email, gatewayInvoiceNo);
+          .confirmFromFrontend(invoiceNo, email);
 
         ctx.body = { data: result };
       } catch (err) {
@@ -226,7 +218,7 @@ export default factories.createCoreController(
         // Still 200 to avoid endless retries for bad payloads in some cases;
         // return 400 for clearly invalid payloads.
         ctx.status = 400;
-        ctx.body = { ok: false, error: (err as Error).message };
+        ctx.body = { ok: false };
       }
     },
 

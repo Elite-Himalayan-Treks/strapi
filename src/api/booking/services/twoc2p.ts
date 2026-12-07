@@ -102,6 +102,36 @@ function getConfig(): Twoc2pConfig {
   };
 }
 
+/**
+ * Client-supplied return URLs are only used when their origin is allowed (A-005, open redirect).
+ * Allowed: the FRONTEND_URL origin plus BOOKING_RETURN_URL_ORIGINS (comma-separated). Anything else → the default.
+ */
+export function safeFrontendReturnUrl(candidate?: string): string {
+  const fallback = getConfig().defaultFrontendReturnUrl;
+  if (!candidate) return fallback;
+  let url: URL;
+  try {
+    url = new URL(candidate);
+  } catch {
+    return fallback;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return fallback;
+  const allowed = new Set(
+    [process.env.FRONTEND_URL || "http://localhost:3000", ...(process.env.BOOKING_RETURN_URL_ORIGINS || "").split(",")]
+      .map((o) => o.trim())
+      .filter(Boolean)
+      .map((o) => {
+        try {
+          return new URL(o).origin;
+        } catch {
+          return "";
+        }
+      })
+      .filter(Boolean),
+  );
+  return allowed.has(url.origin) ? url.toString() : fallback;
+}
+
 // Check if 2C2P is properly configured by verifying that both the merchant ID and secret key are present in the configuration.
 export function isTwoc2pConfigured(): boolean {
   const cfg = getConfig();
@@ -130,9 +160,10 @@ export function decodePayload<T = Record<string, unknown>>(
 }
 
 /**
- * Backend notifications may arrive as `{ payload: "<jwt>" }` or form-encoded.
- * Some environments sign with the merchant secret; if verify fails, decode
- * without verify only when TWOC2P_ALLOW_UNVERIFIED_CALLBACK=true (dev only).
+ * Backend notifications arrive as `{ payload: "<jwt>" }` (or `paymentResponse` from the frontend redirect).
+ * The JWT is ALWAYS verified with the merchant secret (HS256). A plain JSON body is never trusted:
+ * accepting it would let anyone mark a booking as paid.
+ * TWOC2P_ALLOW_UNVERIFIED_CALLBACK=true skips verification only in sandbox mode outside production (local debugging).
  */
 export function decodeIncomingPayload(
   tokenOrBody: string | Record<string, unknown>,
@@ -144,24 +175,28 @@ export function decodeIncomingPayload(
     token = tokenOrBody;
   } else if (tokenOrBody && typeof tokenOrBody === "object") {
     const payload = tokenOrBody.payload ?? tokenOrBody.paymentResponse;
-    if (typeof payload === "string") {
-      token = payload;
-    } else {
-      return tokenOrBody as PaymentInquiryResult;
-    }
+    if (typeof payload === "string") token = payload;
   }
 
   if (!token) {
-    throw new Error("Missing 2C2P payload");
+    throw new Error("Missing or unsigned 2C2P payload");
+  }
+  if (!cfg.secretKey) {
+    throw new Error("2C2P is not configured");
   }
 
   try {
     return decodePayload<PaymentInquiryResult>(token, cfg.secretKey);
   } catch (err) {
-    if (process.env.TWOC2P_ALLOW_UNVERIFIED_CALLBACK === "true") {
-      return jwt.decode(token) as PaymentInquiryResult;
+    const unverifiedAllowed =
+      process.env.TWOC2P_ALLOW_UNVERIFIED_CALLBACK === "true" &&
+      process.env.TWOC2P_ENV === "sandbox" &&
+      process.env.NODE_ENV !== "production";
+    if (unverifiedAllowed) {
+      const decoded = jwt.decode(token);
+      if (decoded && typeof decoded === "object") return decoded as PaymentInquiryResult;
     }
-    throw err;
+    throw new Error("Invalid 2C2P payload signature");
   }
 }
 
@@ -272,4 +307,5 @@ export default {
   inquirePayment,
   decodeIncomingPayload,
   getTwoc2pPublicConfig,
+  safeFrontendReturnUrl,
 };

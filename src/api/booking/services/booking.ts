@@ -2,10 +2,10 @@
  * booking service — pricing, checkout, payment confirmation
  */
 
+import { randomBytes } from 'node:crypto';
 import { factories } from '@strapi/strapi';
 import twoc2p from './twoc2p';
 import {
-  amountsMatch,
   chargeNowAmount,
   remainingBalance,
   roundMoney,
@@ -44,6 +44,8 @@ export type CheckoutInput = {
   sourcePage?: string;
   frontendReturnUrl?: string;
   locale?: string;
+  /** Client-generated key (e.g. a UUID per checkout attempt). A repeat returns 409 instead of a second booking. */
+  idempotencyKey?: string;
 };
 
 export type PayBalanceInput = {
@@ -60,7 +62,9 @@ function generateInvoiceNo(): string {
   const y = now.getUTCFullYear();
   const m = String(now.getUTCMonth() + 1).padStart(2, '0');
   const d = String(now.getUTCDate()).padStart(2, '0');
-  const rand = Math.random().toString(36).slice(2, 8).toUpperCase();
+  // 8 chars from a CSPRNG, alphabet without look-alikes (0/O, 1/I)
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const rand = Array.from(randomBytes(8), (b) => alphabet[b % alphabet.length]).join('');
   return `BK${y}${m}${d}${rand}`;
 }
 
@@ -106,6 +110,46 @@ function httpStatusError(message: string, status: number): Error {
   const err = new Error(message);
   (err as Error & { status: number }).status = status;
   return err;
+}
+
+const EMAIL_RE = /^[^\s@<>()[\],;:"]+@[^\s@<>()[\],;:"]+\.[^\s@<>()[\],;:"]{2,}$/;
+const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9_-]{8,100}$/;
+export const MAX_PARTICIPANTS = 50;
+
+/** Server-side input limits for public checkout (security.md: validate participants, dates, lengths, email). */
+function validateCheckoutInput(input: CheckoutInput) {
+  const fail = (message: string) => {
+    throw httpStatusError(message, 400);
+  };
+  const p = input.participants;
+  if (!Number.isInteger(p) || p < 1 || p > MAX_PARTICIPANTS) {
+    fail(`participants must be an integer between 1 and ${MAX_PARTICIPANTS}`);
+  }
+  const name = input.customer?.name?.trim() || '';
+  const email = input.customer?.email?.trim() || '';
+  if (!name || !email) fail('customer.name and customer.email are required');
+  if (name.length > 120) fail('customer.name is too long');
+  if (email.length > 254 || !EMAIL_RE.test(email)) fail('customer.email is not a valid email address');
+  if ((input.customer.phone || '').length > 40) fail('customer.phone is too long');
+  if ((input.customer.country || '').length > 80) fail('customer.country is too long');
+  if ((input.specialRequests || '').length > 2000) fail('specialRequests is too long');
+  if ((input.sourcePage || '').length > 255) fail('sourcePage is too long');
+  if ((input.frontendReturnUrl || '').length > 255) fail('frontendReturnUrl is too long');
+  if (!input.tripDocumentId || input.tripDocumentId.length > 64) fail('tripDocumentId is required');
+  if (input.departureDocumentId && input.departureDocumentId.length > 64) fail('departureDocumentId is invalid');
+  if (input.locale && !/^[a-z]{2}(-[A-Za-z]{2})?$/.test(input.locale)) fail('locale is invalid');
+  if (input.idempotencyKey && !IDEMPOTENCY_KEY_RE.test(input.idempotencyKey)) fail('idempotencyKey is invalid');
+  if (input.startDate) {
+    const isRealDate =
+      /^\d{4}-\d{2}-\d{2}$/.test(input.startDate) &&
+      !Number.isNaN(Date.parse(`${input.startDate}T00:00:00Z`)) &&
+      new Date(`${input.startDate}T00:00:00Z`).toISOString().slice(0, 10) === input.startDate;
+    if (!isRealDate) {
+      fail('startDate must be YYYY-MM-DD');
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    if (input.startDate < today) fail('startDate cannot be in the past');
+  }
 }
 
 function toPublicBooking(booking: Record<string, unknown>) {
@@ -212,7 +256,8 @@ function checkoutPaymentPayload(
 ) {
   return {
     webPaymentUrl: gateway.webPaymentUrl,
-    paymentToken: gateway.paymentToken || null,
+    // Hosted payment page only needs the URL; the raw token stays server-side (security.md).
+    paymentToken: null,
     invoiceNo: bookingInvoice,
     amount,
     currency,
@@ -229,6 +274,12 @@ export default factories.createCoreService(UID, ({ strapi }) => ({
       limit: 200,
     });
     return (Array.isArray(result) ? result : []) as PaymentRecord[];
+  },
+
+  /** A failed attempt frees its idempotency key so the customer can retry with the same key. */
+  async releaseIdempotencyKey(booking: Record<string, unknown>) {
+    if (!booking.idempotency_key) return;
+    await strapi.db.query(UID).update({ where: { id: booking.id }, data: { idempotency_key: null } });
   },
 
   async findPaymentByGatewayInvoice(gatewayInvoiceNo: string) {
@@ -439,13 +490,40 @@ export default factories.createCoreService(UID, ({ strapi }) => ({
       );
     }
 
-    const participants = Number(input.participants);
-    if (!Number.isFinite(participants) || participants < 1) {
-      throw httpStatusError('participants must be a positive integer', 400);
-    }
+    validateCheckoutInput(input);
+    const participants = input.participants;
 
-    if (!input.customer?.name?.trim() || !input.customer?.email?.trim()) {
-      throw httpStatusError('customer.name and customer.email are required', 400);
+    if (input.idempotencyKey) {
+      const previous = (await strapi.documents(UID).findFirst({
+        filters: { idempotency_key: input.idempotencyKey },
+        populate: BOOKING_POPULATE,
+      })) as Record<string, unknown> | null;
+      if (previous) {
+        const sameCustomer =
+          String(previous.customer_email || '').toLowerCase() ===
+          input.customer.email.trim().toLowerCase();
+        // Same customer retrying a checkout that is still open: hand back the same payment page, no second booking/charge.
+        if (sameCustomer && previous.booking_status === 'pending_payment') {
+          const payments: PaymentRecord[] = await this.listPayments(String(previous.documentId));
+          const open = payments.find(
+            (item) => item.status === 'pending' && item.gateway_invoice_no === previous.invoice_no,
+          );
+          const webPaymentUrl = (open?.payment_raw as { webPaymentUrl?: string } | null)?.webPaymentUrl;
+          if (open && webPaymentUrl) {
+            return {
+              booking: toPublicBooking(previous),
+              payment: checkoutPaymentPayload(
+                String(previous.invoice_no),
+                { webPaymentUrl },
+                Number(open.amount),
+                String(open.currency || previous.currency || 'USD'),
+              ),
+              replayed: true,
+            };
+          }
+        }
+        throw httpStatusError('This checkout was already submitted. Please start a new booking.', 409);
+      }
     }
 
     const trip = await strapi.documents(TRIP_UID).findOne({
@@ -517,47 +595,55 @@ export default factories.createCoreService(UID, ({ strapi }) => ({
 
     const currency = String(trip.currency || 'USD').toUpperCase();
     const invoiceNo = generateInvoiceNo();
-    const frontendReturnUrl =
-      input.frontendReturnUrl ||
-      twoc2p.getTwoc2pPublicConfig().defaultFrontendReturnUrl;
+    const frontendReturnUrl = twoc2p.safeFrontendReturnUrl(input.frontendReturnUrl);
 
-    const booking = (await strapi.documents(UID).create({
-      data: {
-        invoice_no: invoiceNo,
-        trip: trip.documentId,
-        ...(departure?.documentId
-          ? { departure: String(departure.documentId) }
-          : {}),
-        trip_title: trip.title || undefined,
-        start_date:
-          (departure?.start_date as string | undefined) ||
-          input.startDate ||
-          undefined,
-        end_date: (departure?.end_date as string | undefined) || undefined,
-        customer_name: input.customer.name.trim(),
-        customer_email: input.customer.email.trim().toLowerCase(),
-        customer_phone: input.customer.phone?.trim() || undefined,
-        customer_country: input.customer.country?.trim() || undefined,
-        participants,
-        unit_price: unitNet,
-        discount_per_person: discount,
-        subtotal,
-        total_amount: subtotal,
-        amount_due: subtotal,
-        amount_paid: 0,
-        remaining_balance: subtotal,
-        currency,
-        payment_type: paymentType,
-        deposit_percent: paymentType === 'deposit' ? depositPercent : undefined,
-        booking_status: 'pending_payment',
-        payment_status: 'pending',
-        payment_provider: '2c2p',
-        special_requests: input.specialRequests || undefined,
-        source_page: input.sourcePage || undefined,
-        frontend_return_url: frontendReturnUrl,
-        seats_reserved: false,
-      },
-    })) as Record<string, unknown>;
+    let booking: Record<string, unknown>;
+    try {
+      booking = (await strapi.documents(UID).create({
+        data: {
+          invoice_no: invoiceNo,
+          trip: trip.documentId,
+          ...(departure?.documentId
+            ? { departure: String(departure.documentId) }
+            : {}),
+          trip_title: trip.title || undefined,
+          start_date:
+            (departure?.start_date as string | undefined) ||
+            input.startDate ||
+            undefined,
+          end_date: (departure?.end_date as string | undefined) || undefined,
+          customer_name: input.customer.name.trim(),
+          customer_email: input.customer.email.trim().toLowerCase(),
+          customer_phone: input.customer.phone?.trim() || undefined,
+          customer_country: input.customer.country?.trim() || undefined,
+          participants,
+          unit_price: unitNet,
+          discount_per_person: discount,
+          subtotal,
+          total_amount: subtotal,
+          amount_due: subtotal,
+          amount_paid: 0,
+          remaining_balance: subtotal,
+          currency,
+          payment_type: paymentType,
+          deposit_percent: paymentType === 'deposit' ? depositPercent : undefined,
+          booking_status: 'pending_payment',
+          payment_status: 'pending',
+          payment_provider: '2c2p',
+          special_requests: input.specialRequests || undefined,
+          source_page: input.sourcePage || undefined,
+          frontend_return_url: frontendReturnUrl,
+          idempotency_key: input.idempotencyKey || undefined,
+          seats_reserved: false,
+        },
+      })) as Record<string, unknown>;
+    } catch (e) {
+      // A concurrent request with the same idempotency key loses at the database unique index.
+      if (input.idempotencyKey && /unique|duplicate|23505/i.test(String((e as { code?: string }).code ?? (e as Error).message))) {
+        throw httpStatusError('This checkout was already submitted. Please start a new booking.', 409);
+      }
+      throw e;
+    }
 
     const paymentKind: PaymentKind =
       paymentType === 'deposit' ? 'deposit' : 'full';
@@ -579,6 +665,7 @@ export default factories.createCoreService(UID, ({ strapi }) => ({
           admin_notes: `Payment record failed: ${(e as Error).message}`,
         },
       });
+      await this.releaseIdempotencyKey(booking);
       throw e;
     }
 
@@ -615,6 +702,7 @@ export default factories.createCoreService(UID, ({ strapi }) => ({
           admin_notes: `2C2P paymentToken failed: ${(e as Error).message}`,
         },
       });
+      await this.releaseIdempotencyKey(booking);
       throw e;
     }
   },
@@ -732,10 +820,9 @@ export default factories.createCoreService(UID, ({ strapi }) => ({
       payments,
     );
     const currency = String(settled.currency || 'USD').toUpperCase();
-    const frontendReturnUrl =
-      input.frontendReturnUrl ||
-      String(settled.frontend_return_url || '') ||
-      twoc2p.getTwoc2pPublicConfig().defaultFrontendReturnUrl;
+    const frontendReturnUrl = twoc2p.safeFrontendReturnUrl(
+      input.frontendReturnUrl || String(settled.frontend_return_url || '') || undefined,
+    );
 
     const paymentRecord = await this.createPaymentRecord({
       bookingDocumentId: String(settled.documentId),
@@ -810,50 +897,15 @@ export default factories.createCoreService(UID, ({ strapi }) => ({
     result: Record<string, unknown>,
     opts: { reserveSeats?: boolean } = {},
   ) {
-    let payment = await this.findPaymentByGatewayInvoice(invoiceNo);
-    let booking: Record<string, unknown> | null =
+    // Match strictly on the gateway invoice number. Never bind a result to a different payment
+    // or create a ledger row from gateway-supplied amounts (server-side amounts only).
+    const payment = await this.findPaymentByGatewayInvoice(invoiceNo);
+    const booking: Record<string, unknown> | null =
       (payment?.booking as Record<string, unknown> | undefined) || null;
 
-    if (!booking) {
-      booking = await this.findByInvoice(invoiceNo);
-    }
-
-    if (!booking) {
-      return { ok: false, reason: 'booking_not_found' as const };
-    }
-
-    if (!payment) {
-      const payments: PaymentRecord[] = await this.listPayments(
-        String(booking.documentId),
-      );
-      payment =
-        payments.find(
-          (item) =>
-            String(item.gateway_invoice_no) === invoiceNo ||
-            (item.status === 'pending' &&
-              amountsMatch(Number(item.amount), result.amount)),
-        ) ||
-        payments.find((item) => item.status === 'pending') ||
-        null;
-
-      if (!payment) {
-        const charge =
-          Number(result.amount) ||
-          remainingBalance(
-            Number(booking.total_amount ?? 0),
-            Number(booking.amount_paid ?? 0),
-          ) ||
-          Number(booking.amount_due ?? 0);
-        const kind: PaymentKind =
-          String(booking.payment_type) === 'deposit' ? 'deposit' : 'full';
-        payment = await this.createPaymentRecord({
-          bookingDocumentId: String(booking.documentId),
-          kind,
-          amount: roundMoney(charge),
-          currency: String(booking.currency || 'USD'),
-          gatewayInvoiceNo: invoiceNo,
-        });
-      }
+    if (!payment || !booking) {
+      strapi.log.warn(`[booking] payment result for unknown gateway invoice ${invoiceNo}; needs admin review`);
+      return { ok: false, reason: 'payment_not_found' as const };
     }
 
     if (payment.status === 'succeeded') {
@@ -877,12 +929,16 @@ export default factories.createCoreService(UID, ({ strapi }) => ({
     if (isPaymentSuccess(respCode)) {
       const resultCurrency = String(result.currencyCode || '').toUpperCase();
       const paymentCurrency = String(payment.currency || '').toUpperCase();
-      const sameCurrency =
-        !resultCurrency || !paymentCurrency || resultCurrency === paymentCurrency;
-      if (
-        sameCurrency &&
-        !amountsMatch(Number(payment.amount), result.amount)
-      ) {
+      // Settle only when the gateway reports both amount and currency and both match the server-side ledger.
+      const resultAmount = Number(result.amount);
+      const verified =
+        result.amount != null &&
+        result.amount !== '' &&
+        Number.isFinite(resultAmount) &&
+        Boolean(resultCurrency) &&
+        resultCurrency === paymentCurrency &&
+        roundMoney(resultAmount) === roundMoney(Number(payment.amount));
+      if (!verified) {
         strapi.log.warn(
           `[booking] amount mismatch for ${invoiceNo}: expected ${payment.amount} ${paymentCurrency} got ${result.amount} ${resultCurrency}`,
         );
@@ -985,11 +1041,7 @@ export default factories.createCoreService(UID, ({ strapi }) => ({
     });
   },
 
-  async confirmFromFrontend(
-    invoiceNo: string,
-    email?: string,
-    gatewayInvoiceNo?: string,
-  ) {
+  async confirmFromFrontend(invoiceNo: string, email: string) {
     const booking = await this.resolveBooking(invoiceNo, email);
     if (!booking) {
       throw httpStatusError('Booking not found', 404);
@@ -1013,8 +1065,8 @@ export default factories.createCoreService(UID, ({ strapi }) => ({
       };
     }
 
+    // Only gateway invoices that belong to this booking (never a client-supplied one).
     const invoicesToInquire = new Set<string>();
-    if (gatewayInvoiceNo) invoicesToInquire.add(gatewayInvoiceNo);
     for (const item of pending) {
       if (item.gateway_invoice_no) {
         invoicesToInquire.add(String(item.gateway_invoice_no));
@@ -1041,7 +1093,10 @@ export default factories.createCoreService(UID, ({ strapi }) => ({
     const fresh = await this.findByInvoice(String(settled.invoice_no));
     return {
       booking: toPublicBooking((fresh || settled) as Record<string, unknown>),
-      inquiry: lastInquiry,
+      // Only the result code/description: the raw gateway payload never leaves the server (security.md).
+      inquiry: lastInquiry
+        ? { respCode: String(lastInquiry.respCode ?? ''), respDesc: String(lastInquiry.respDesc ?? '') }
+        : null,
       source: lastInquiry ? '2c2p_inquiry' : 'local',
     };
   },

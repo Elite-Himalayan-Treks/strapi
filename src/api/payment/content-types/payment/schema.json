@@ -48,7 +48,8 @@
       "default": "2c2p"
     },
     "payment_token": {
-      "type": "text"
+      "type": "text",
+      "private": true
     },
     "tran_ref": {
       "type": "string"
@@ -66,7 +67,8 @@
       "type": "datetime"
     },
     "payment_raw": {
-      "type": "json"
+      "type": "json",
+      "private": true
     }
   }
 }
