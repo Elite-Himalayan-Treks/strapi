@@ -47,9 +47,13 @@
     "group_size": {
       "type": "integer"
     },
+    "source_page": {
+      "type": "string",
+      "maxLength": 255
+    },
     "inquiry_status": {
       "type": "enumeration",
-      "enum": ["new", "in_progress", "closed"],
+      "enum": ["new", "contacted", "closed"],
       "default": "new"
     }
   }

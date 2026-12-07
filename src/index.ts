@@ -135,11 +135,57 @@ async function ensureBookingPublicPermissions(strapi: Core.Strapi) {
   }
 }
 
+/**
+ * Public role least privilege for inquiries and accounts (security.md, A-006/A-007):
+ * inquiries are create-only, and public self-registration is off (no feature needs user accounts).
+ */
+async function ensureInquiryAndRegistrationLockdown(strapi: Core.Strapi) {
+  const publicRole = await strapi
+    .query('plugin::users-permissions.role')
+    .findOne({ where: { type: 'public' } });
+  if (!publicRole) return;
+
+  const permissionQuery = strapi.query('plugin::users-permissions.permission');
+  const existing = (await permissionQuery.findMany({ where: { role: publicRole.id } })) as { id: number; action: string }[];
+  const forbidden = (action: string) =>
+    (action.startsWith('api::inquiry.inquiry.') && action !== 'api::inquiry.inquiry.create') ||
+    action === 'plugin::users-permissions.auth.register';
+  for (const perm of existing) {
+    if (!forbidden(perm.action)) continue;
+    await permissionQuery.delete({ where: { id: perm.id } });
+    strapi.log.info(`[bootstrap] Revoked Public permission: ${perm.action}`);
+  }
+  // Grant `create` once. If an admin later removes it (e.g. to stop a spam wave), a restart must not silently re-enable it.
+  const flags = strapi.store({ type: 'core', name: 'elite-bootstrap' });
+  const granted = await flags.get({ key: 'inquiry_create_granted' });
+  if (!granted) {
+    if (!existing.some((p) => p.action === 'api::inquiry.inquiry.create')) {
+      await permissionQuery.create({ data: { action: 'api::inquiry.inquiry.create', role: publicRole.id } });
+      strapi.log.info('[bootstrap] Granted Public permission: api::inquiry.inquiry.create');
+    }
+    await flags.set({ key: 'inquiry_create_granted', value: true });
+  }
+
+  if (process.env.NODE_ENV === 'production' && !process.env.INTERNAL_PROXY_SECRET) {
+    strapi.log.warn(
+      '[security] INTERNAL_PROXY_SECRET is not set: inquiries and bookings sent through the website share one rate-limit bucket. Set the same value in the backend and frontend env.',
+    );
+  }
+
+  const store = strapi.store({ type: 'plugin', name: 'users-permissions' });
+  const advanced = ((await store.get({ key: 'advanced' })) || {}) as Record<string, unknown>;
+  if (advanced.allow_register !== false) {
+    await store.set({ key: 'advanced', value: { ...advanced, allow_register: false } });
+    strapi.log.info('[bootstrap] Disabled public user registration');
+  }
+}
+
 export default {
   register(/* { strapi }: { strapi: Core.Strapi } */) {},
 
   async bootstrap({ strapi }: { strapi: Core.Strapi }) {
     await ensureContentManagerConfigs(strapi);
     await ensureBookingPublicPermissions(strapi);
+    await ensureInquiryAndRegistrationLockdown(strapi);
   },
 };

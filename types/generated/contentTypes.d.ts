@@ -977,7 +977,7 @@ export interface ApiInquiryInquiry extends Struct.CollectionTypeSchema {
     email: Schema.Attribute.Email & Schema.Attribute.Required;
     group_size: Schema.Attribute.Integer;
     inquiry_status: Schema.Attribute.Enumeration<
-      ['new', 'in_progress', 'closed']
+      ['new', 'contacted', 'closed']
     > &
       Schema.Attribute.DefaultTo<'new'>;
     locale: Schema.Attribute.String & Schema.Attribute.Private;
@@ -991,6 +991,10 @@ export interface ApiInquiryInquiry extends Struct.CollectionTypeSchema {
     phone: Schema.Attribute.String;
     preferred_date: Schema.Attribute.Date;
     publishedAt: Schema.Attribute.DateTime;
+    source_page: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 255;
+      }>;
     trip: Schema.Attribute.Relation<'manyToOne', 'api::trip.trip'>;
     trip_label: Schema.Attribute.String;
     type: Schema.Attribute.String & Schema.Attribute.DefaultTo<'website'>;

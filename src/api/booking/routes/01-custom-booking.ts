@@ -11,7 +11,7 @@ export default {
       config: {
         auth: false,
         policies: ['global::booking-enabled'],
-        middlewares: [],
+        middlewares: [{ name: 'global::rate-limit', config: { bucket: 'booking-config', max: 60, windowMs: 600000 } }],
       },
     },
     {
@@ -20,7 +20,7 @@ export default {
       handler: 'booking.checkout',
       config: {
         policies: ['global::booking-enabled'],
-        middlewares: [],
+        middlewares: [{ name: 'global::rate-limit', config: { bucket: 'booking-write', max: 10, windowMs: 600000 } }],
       },
     },
     {
@@ -29,7 +29,7 @@ export default {
       handler: 'booking.status',
       config: {
         policies: ['global::booking-enabled'],
-        middlewares: [],
+        middlewares: [{ name: 'global::rate-limit', config: { bucket: 'booking-read', max: 30, windowMs: 600000 } }],
       },
     },
     {
@@ -38,7 +38,7 @@ export default {
       handler: 'booking.confirmPayment',
       config: {
         policies: ['global::booking-enabled'],
-        middlewares: [],
+        middlewares: [{ name: 'global::rate-limit', config: { bucket: 'booking-read', max: 30, windowMs: 600000 } }],
       },
     },
     {
@@ -47,7 +47,7 @@ export default {
       handler: 'booking.payBalance',
       config: {
         policies: ['global::booking-enabled'],
-        middlewares: [],
+        middlewares: [{ name: 'global::rate-limit', config: { bucket: 'booking-write', max: 10, windowMs: 600000 } }],
       },
     },
     {
