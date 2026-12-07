@@ -46,3 +46,27 @@ describe("booking money", () => {
     assert.equal(amountsMatch(839.4, null), true);
   });
 });
+
+describe("gateway settlement helpers", async () => {
+  const { gatewayPairs, isNotYetPaidExpired } = await import("./money.ts");
+
+  it("reads the processed and the fx pair (demo merchant settles USD in SGD)", () => {
+    assert.deepEqual(
+      gatewayPairs({ amount: 519.72, currencyCode: "SGD", fxAmount: 387, fxCurrencyCode: "USD" }),
+      [[519.72, "SGD"], [387, "USD"]],
+    );
+  });
+
+  it("drops pairs with a missing amount or currency", () => {
+    assert.deepEqual(gatewayPairs({ amount: 387 }), []);
+    assert.deepEqual(gatewayPairs({ currencyCode: "USD" }), []);
+    assert.deepEqual(gatewayPairs({ amount: "", currencyCode: "USD", fxAmount: "x", fxCurrencyCode: "USD" }), []);
+  });
+
+  it("treats a not-yet-paid payment as expired only after the TTL", () => {
+    const now = Date.parse("2026-12-07T12:00:00Z");
+    assert.equal(isNotYetPaidExpired("2026-12-07T11:30:00Z", now), false);
+    assert.equal(isNotYetPaidExpired("2026-12-07T10:30:00Z", now), true);
+    assert.equal(isNotYetPaidExpired(undefined, now), false);
+  });
+});

@@ -7,6 +7,8 @@ import { factories } from '@strapi/strapi';
 import twoc2p from './twoc2p';
 import {
   chargeNowAmount,
+  gatewayPairs,
+  isNotYetPaidExpired,
   remainingBalance,
   roundMoney,
   settlementStatus,
@@ -767,6 +769,20 @@ export default factories.createCoreService(UID, ({ strapi }) => ({
     );
     const pendingOpen = payments.find((item) => item.status === 'pending');
     if (pendingOpen) {
+      // Hand back the payment page that is still open instead of creating a second one.
+      const openUrl = (pendingOpen.payment_raw as { webPaymentUrl?: string } | null)?.webPaymentUrl;
+      if (openUrl) {
+        return {
+          booking: toPublicBooking(settled),
+          payment: checkoutPaymentPayload(
+            String(settled.invoice_no),
+            { webPaymentUrl: openUrl },
+            Number(pendingOpen.amount),
+            String(pendingOpen.currency || settled.currency || 'USD'),
+          ),
+          resumed: true,
+        };
+      }
       throw httpStatusError(
         'A payment for this booking is already in progress',
         409,
@@ -918,8 +934,10 @@ export default factories.createCoreService(UID, ({ strapi }) => ({
     }
 
     const respCode = String(result.respCode || '');
+    // Keep the hosted payment page URL: it is needed to resume an open payment instead of opening a second one.
+    const previousRaw = (payment.payment_raw as { webPaymentUrl?: string } | null) || null;
     const paymentPatch: Record<string, unknown> = {
-      payment_raw: result,
+      payment_raw: previousRaw?.webPaymentUrl ? { ...result, webPaymentUrl: previousRaw.webPaymentUrl } : result,
       tran_ref: result.tranRef || payment.tran_ref || null,
       reference_no: result.referenceNo || payment.reference_no || null,
       approval_code: result.approvalCode || payment.approval_code || null,
@@ -929,15 +947,13 @@ export default factories.createCoreService(UID, ({ strapi }) => ({
     if (isPaymentSuccess(respCode)) {
       const resultCurrency = String(result.currencyCode || '').toUpperCase();
       const paymentCurrency = String(payment.currency || '').toUpperCase();
-      // Settle only when the gateway reports both amount and currency and both match the server-side ledger.
-      const resultAmount = Number(result.amount);
-      const verified =
-        result.amount != null &&
-        result.amount !== '' &&
-        Number.isFinite(resultAmount) &&
-        Boolean(resultCurrency) &&
-        resultCurrency === paymentCurrency &&
-        roundMoney(resultAmount) === roundMoney(Number(payment.amount));
+      // Settle only when the gateway reports an amount + currency pair that equals the server-side ledger.
+      // Merchants that settle in another currency (e.g. the 2C2P demo merchant settles USD charges in SGD)
+      // report the charged amount in fxAmount/fxCurrencyCode, so either pair may match. Missing values never match.
+      const verified = gatewayPairs(result).some(
+        ([amount, currency]) =>
+          currency === paymentCurrency && roundMoney(amount) === roundMoney(Number(payment.amount)),
+      );
       if (!verified) {
         strapi.log.warn(
           `[booking] amount mismatch for ${invoiceNo}: expected ${payment.amount} ${paymentCurrency} got ${result.amount} ${resultCurrency}`,
@@ -947,7 +963,7 @@ export default factories.createCoreService(UID, ({ strapi }) => ({
           data: {
             ...paymentPatch,
             payment_raw: {
-              ...result,
+              ...(paymentPatch.payment_raw as Record<string, unknown>),
               amountMismatch: true,
               expectedAmount: payment.amount,
             },
@@ -986,6 +1002,8 @@ export default factories.createCoreService(UID, ({ strapi }) => ({
 
     if (respCode === '0001' || respCode === '2001' || respCode === '2000') {
       paymentPatch.status = 'pending';
+    } else if (respCode === '2002') {
+      paymentPatch.status = isNotYetPaidExpired(payment.createdAt) ? 'failed' : 'pending';
     } else if (isPaymentFailed(respCode)) {
       paymentPatch.status = 'failed';
     }

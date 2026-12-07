@@ -47,3 +47,30 @@ export function amountsMatch(
   if (!Number.isFinite(n)) return true;
   return roundMoney(n) === roundMoney(expected);
 }
+
+/**
+ * 2C2P answers 2002 "Transaction not found" while the customer has not paid yet (page still open).
+ * That is only a failure once the payment page has expired; until then the payment stays pending,
+ * so we never open a second payment page next to a live one (double-charge risk).
+ */
+const PENDING_PAYMENT_TTL_MS =
+  Math.max(Number(process.env.BOOKING_PAYMENT_PENDING_MINUTES) || 60, 5) * 60_000;
+
+export function isNotYetPaidExpired(createdAt: unknown, now = Date.now()): boolean {
+  const created = Date.parse(String(createdAt ?? ''));
+  return Number.isFinite(created) && now - created > PENDING_PAYMENT_TTL_MS;
+}
+
+/** [amount, currency] pairs reported by 2C2P: the processed pair and, when converted, the original (fx) pair. */
+export function gatewayPairs(result: Record<string, unknown>): Array<[number, string]> {
+  const pairs: Array<[number, string]> = [];
+  for (const [a, c] of [
+    [result.amount, result.currencyCode],
+    [result.fxAmount, result.fxCurrencyCode],
+  ]) {
+    const amount = a === '' || a == null ? NaN : Number(a);
+    const currency = String(c ?? '').trim().toUpperCase();
+    if (Number.isFinite(amount) && currency) pairs.push([amount, currency]);
+  }
+  return pairs;
+}
