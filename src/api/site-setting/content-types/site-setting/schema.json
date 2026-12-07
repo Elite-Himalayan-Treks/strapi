@@ -76,6 +76,10 @@
     "copyright": {
       "type": "string"
     },
+    "affiliate_disclosure": {
+      "type": "text",
+      "maxLength": 600
+    },
     "seo": {
       "type": "component",
       "component": "shared.seo",
