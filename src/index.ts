@@ -1,5 +1,6 @@
 import type { Core } from '@strapi/strapi';
 import { isBookingEnabled } from './middlewares/booking-gate';
+import { planRolePermissions, PUBLIC_KILL_SWITCH_ACTIONS } from './utils/permissions-matrix';
 
 type CmSettingsPatch = {
   mainField: string;
@@ -95,77 +96,39 @@ async function ensureContentManagerConfigs(strapi: Core.Strapi) {
   }
 }
 
-async function ensureBookingPublicPermissions(strapi: Core.Strapi) {
-  const publicRole = await strapi
-    .query('plugin::users-permissions.role')
-    .findOne({ where: { type: 'public' } });
-
-  if (!publicRole) {
-    return;
+/**
+ * Applies the role permission matrix (src/utils/permissions-matrix.ts) to the Public and Authenticated
+ * roles: grants what is missing and revokes anything not listed (security.md, strapi.md, T-1.11).
+ */
+async function syncRolePermissions(strapi: Core.Strapi) {
+  const roleQuery = strapi.query('plugin::users-permissions.role');
+  const permissionQuery = strapi.query('plugin::users-permissions.permission');
+  const flags = strapi.store({ type: 'core', name: 'elite-bootstrap' });
+  const grantedFlags = new Set<string>();
+  for (const { flagKey } of PUBLIC_KILL_SWITCH_ACTIONS) {
+    if (await flags.get({ key: flagKey })) grantedFlags.add(flagKey);
   }
 
-  const bookingActions = [
-    'api::booking.booking.checkout',
-    'api::booking.booking.status',
-    'api::booking.booking.confirmPayment',
-    'api::booking.booking.payBalance',
-  ];
-  const actions = ['api::company.company.find', ...(isBookingEnabled() ? bookingActions : [])];
+  for (const type of ['public', 'authenticated'] as const) {
+    const role = await roleQuery.findOne({ where: { type } });
+    if (!role) continue;
+    const existing = (await permissionQuery.findMany({ where: { role: role.id } })) as { id: number; action: string }[];
+    const plan = planRolePermissions(type, existing, { bookingEnabled: isBookingEnabled(), grantedFlags });
 
-  const existing = await strapi
-    .query('plugin::users-permissions.permission')
-    .findMany({ where: { role: publicRole.id } });
-  const existingActions = new Set(existing.map((p: { action: string }) => p.action));
-
-  // Booking is gated (agent.md 1.4): while BOOKING_ENABLED is off, the Public role must not hold booking permissions.
-  if (!isBookingEnabled()) {
-    for (const perm of existing as { id: number; action: string }[]) {
-      if (!perm.action.startsWith('api::booking.') && !perm.action.startsWith('api::payment.')) continue;
-      await strapi.query('plugin::users-permissions.permission').delete({ where: { id: perm.id } });
-      strapi.log.info(`[bootstrap] Revoked Public permission (BOOKING_ENABLED off): ${perm.action}`);
+    for (const perm of plan.revoke) {
+      await permissionQuery.delete({ where: { id: perm.id } });
+      strapi.log.info(`[permissions] Revoked ${type}: ${perm.action}`);
     }
-  }
-
-  for (const action of actions) {
-    if (existingActions.has(action)) continue;
-    await strapi.query('plugin::users-permissions.permission').create({
-      data: { action, role: publicRole.id },
-    });
-    strapi.log.info(`[bootstrap] Granted Public permission: ${action}`);
+    for (const action of plan.grant) {
+      await permissionQuery.create({ data: { action, role: role.id } });
+      strapi.log.info(`[permissions] Granted ${type}: ${action}`);
+    }
+    for (const key of plan.markFlags) await flags.set({ key, value: true });
   }
 }
 
-/**
- * Public role least privilege for inquiries and accounts (security.md, A-006/A-007):
- * inquiries are create-only, and public self-registration is off (no feature needs user accounts).
- */
-async function ensureInquiryAndRegistrationLockdown(strapi: Core.Strapi) {
-  const publicRole = await strapi
-    .query('plugin::users-permissions.role')
-    .findOne({ where: { type: 'public' } });
-  if (!publicRole) return;
-
-  const permissionQuery = strapi.query('plugin::users-permissions.permission');
-  const existing = (await permissionQuery.findMany({ where: { role: publicRole.id } })) as { id: number; action: string }[];
-  const forbidden = (action: string) =>
-    (action.startsWith('api::inquiry.inquiry.') && action !== 'api::inquiry.inquiry.create') ||
-    action === 'plugin::users-permissions.auth.register';
-  for (const perm of existing) {
-    if (!forbidden(perm.action)) continue;
-    await permissionQuery.delete({ where: { id: perm.id } });
-    strapi.log.info(`[bootstrap] Revoked Public permission: ${perm.action}`);
-  }
-  // Grant `create` once. If an admin later removes it (e.g. to stop a spam wave), a restart must not silently re-enable it.
-  const flags = strapi.store({ type: 'core', name: 'elite-bootstrap' });
-  const granted = await flags.get({ key: 'inquiry_create_granted' });
-  if (!granted) {
-    if (!existing.some((p) => p.action === 'api::inquiry.inquiry.create')) {
-      await permissionQuery.create({ data: { action: 'api::inquiry.inquiry.create', role: publicRole.id } });
-      strapi.log.info('[bootstrap] Granted Public permission: api::inquiry.inquiry.create');
-    }
-    await flags.set({ key: 'inquiry_create_granted', value: true });
-  }
-
+/** Public self-registration is off: no feature needs user accounts (A-007). */
+async function ensureRegistrationDisabled(strapi: Core.Strapi) {
   if (process.env.NODE_ENV === 'production' && !process.env.INTERNAL_PROXY_SECRET) {
     strapi.log.warn(
       '[security] INTERNAL_PROXY_SECRET is not set: inquiries and bookings sent through the website share one rate-limit bucket. Set the same value in the backend and frontend env.',
@@ -185,7 +148,7 @@ export default {
 
   async bootstrap({ strapi }: { strapi: Core.Strapi }) {
     await ensureContentManagerConfigs(strapi);
-    await ensureBookingPublicPermissions(strapi);
-    await ensureInquiryAndRegistrationLockdown(strapi);
+    await syncRolePermissions(strapi);
+    await ensureRegistrationDisabled(strapi);
   },
 };
