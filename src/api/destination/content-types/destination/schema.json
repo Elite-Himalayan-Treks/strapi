@@ -37,6 +37,12 @@
       "target": "api::region.region",
       "mappedBy": "destination"
     },
+    "trips": {
+      "type": "relation",
+      "relation": "oneToMany",
+      "target": "api::trip.trip",
+      "mappedBy": "destination_ref"
+    },
     "seo": {
       "type": "component",
       "component": "shared.seo",

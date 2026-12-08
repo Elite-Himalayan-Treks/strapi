@@ -1,0 +1,33 @@
+{
+  "collectionName": "components_trip_qa_blocks",
+  "info": {
+    "displayName": "Q&A block",
+    "icon": "question",
+    "description": "Custom question-and-answer section on a trip page, e.g. \"What will you see on this trek?\""
+  },
+  "options": {},
+  "attributes": {
+    "question": {
+      "type": "string",
+      "required": true,
+      "maxLength": 200
+    },
+    "answer": {
+      "type": "richtext",
+      "required": true
+    },
+    "display_order": {
+      "type": "integer",
+      "min": 0
+    },
+    "icon": {
+      "type": "string",
+      "maxLength": 50
+    },
+    "include_in_faq_schema": {
+      "type": "boolean",
+      "default": false
+    }
+  },
+  "config": {}
+}

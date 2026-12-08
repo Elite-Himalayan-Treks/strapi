@@ -742,6 +742,7 @@ export interface ApiDestinationDestination extends Struct.CollectionTypeSchema {
     regions: Schema.Attribute.Relation<'oneToMany', 'api::region.region'>;
     seo: Schema.Attribute.Component<'shared.seo', false>;
     slug: Schema.Attribute.UID<'name'> & Schema.Attribute.Required;
+    trips: Schema.Attribute.Relation<'oneToMany', 'api::trip.trip'>;
     updatedAt: Schema.Attribute.DateTime;
     updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
@@ -1372,8 +1373,14 @@ export interface ApiTripTrip extends Struct.CollectionTypeSchema {
     draftAndPublish: true;
   };
   attributes: {
+    accommodation: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 255;
+      }>;
     activity: Schema.Attribute.Relation<'manyToOne', 'api::activity.activity'>;
+    altitude_safety: Schema.Attribute.RichText;
     best_season: Schema.Attribute.String;
+    best_seasons: Schema.Attribute.Component<'trip.season', true>;
     cost_exclude: Schema.Attribute.RichText;
     cost_include: Schema.Attribute.RichText;
     createdAt: Schema.Attribute.DateTime;
@@ -1385,6 +1392,10 @@ export interface ApiTripTrip extends Struct.CollectionTypeSchema {
       'api::fixed-departure.fixed-departure'
     >;
     destination: Schema.Attribute.String;
+    destination_ref: Schema.Attribute.Relation<
+      'manyToOne',
+      'api::destination.destination'
+    >;
     detail_gallery: Schema.Attribute.Media<'images', true>;
     difficulty: Schema.Attribute.Enumeration<
       ['easy', 'moderate', 'strenuous', 'challenging', 'extreme']
@@ -1392,32 +1403,83 @@ export interface ApiTripTrip extends Struct.CollectionTypeSchema {
     discount_price: Schema.Attribute.Decimal;
     duration_days: Schema.Attribute.Integer;
     duration_night: Schema.Attribute.Integer;
+    elevation_profile: Schema.Attribute.Media<'images'>;
     end_point: Schema.Attribute.String;
     equipment: Schema.Attribute.RichText;
+    excludes: Schema.Attribute.Component<'shared.cost-item', true>;
     faqs: Schema.Attribute.Relation<'oneToMany', 'api::faq.faq'>;
     featured: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
+    fitness_level: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 200;
+      }>;
     gallery: Schema.Attribute.Media<'images'>;
+    gear_list: Schema.Attribute.Component<'shared.equipment', true>;
     group_size_max: Schema.Attribute.Integer;
     group_size_min: Schema.Attribute.Integer;
+    highlight_items: Schema.Attribute.Component<'shared.highlights', true>;
     highlights: Schema.Attribute.RichText;
+    includes: Schema.Attribute.Component<'shared.cost-item', true>;
+    insurance_note: Schema.Attribute.Text &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 2000;
+      }>;
     itinerary: Schema.Attribute.RichText;
+    itinerary_days: Schema.Attribute.Component<'shared.itienary', true>;
     locale: Schema.Attribute.String & Schema.Attribute.Private;
     localizations: Schema.Attribute.Relation<'oneToMany', 'api::trip.trip'> &
       Schema.Attribute.Private;
     max_altitude: Schema.Attribute.String;
+    max_altitude_m: Schema.Attribute.Integer &
+      Schema.Attribute.SetMinMax<
+        {
+          max: 8849;
+          min: 0;
+        },
+        number
+      >;
+    meals: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 255;
+      }>;
+    minimum_age: Schema.Attribute.Integer &
+      Schema.Attribute.SetMinMax<
+        {
+          max: 99;
+          min: 0;
+        },
+        number
+      >;
     overview: Schema.Attribute.RichText;
     pdf_brochure: Schema.Attribute.Media<'images' | 'files', true>;
     permits: Schema.Attribute.RichText;
     price: Schema.Attribute.Decimal;
+    price_notes: Schema.Attribute.Text &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 1000;
+      }>;
+    price_tiers: Schema.Attribute.Component<'shared.price-tier', true>;
     publishedAt: Schema.Attribute.DateTime;
+    qa_blocks: Schema.Attribute.Component<'trip.qa-block', true>;
     region: Schema.Attribute.Relation<'manyToOne', 'api::region.region'>;
+    related_trips: Schema.Attribute.Relation<'manyToMany', 'api::trip.trip'>;
     reviews: Schema.Attribute.Relation<'oneToMany', 'api::review.review'>;
     route_map: Schema.Attribute.String;
+    route_map_image: Schema.Attribute.Media<'images'>;
     seo: Schema.Attribute.Component<'shared.seo', false>;
+    service_type: Schema.Attribute.Enumeration<
+      ['trekking', 'tour', 'peak-climbing']
+    > &
+      Schema.Attribute.Required &
+      Schema.Attribute.DefaultTo<'trekking'>;
     short_description: Schema.Attribute.Text;
     slug: Schema.Attribute.UID<'title'> & Schema.Attribute.Required;
     start_point: Schema.Attribute.String;
     title: Schema.Attribute.String & Schema.Attribute.Required;
+    transportation: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 255;
+      }>;
     trip_code: Schema.Attribute.String;
     updatedAt: Schema.Attribute.DateTime;
     updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
@@ -1426,7 +1488,12 @@ export interface ApiTripTrip extends Struct.CollectionTypeSchema {
       'oneToMany',
       'api::video-review.video-review'
     >;
+    video_url: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 500;
+      }>;
     view_count: Schema.Attribute.Integer & Schema.Attribute.DefaultTo<0>;
+    visa_info: Schema.Attribute.RichText;
   };
 }
 

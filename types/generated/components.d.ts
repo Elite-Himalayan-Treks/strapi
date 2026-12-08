@@ -256,6 +256,51 @@ export interface SharedTopBar extends Struct.ComponentSchema {
   };
 }
 
+export interface TripQaBlock extends Struct.ComponentSchema {
+  collectionName: 'components_trip_qa_blocks';
+  info: {
+    description: 'Custom question-and-answer section on a trip page, e.g. "What will you see on this trek?"';
+    displayName: 'Q&A block';
+    icon: 'question';
+  };
+  attributes: {
+    answer: Schema.Attribute.RichText & Schema.Attribute.Required;
+    display_order: Schema.Attribute.Integer &
+      Schema.Attribute.SetMinMax<
+        {
+          min: 0;
+        },
+        number
+      >;
+    icon: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 50;
+      }>;
+    include_in_faq_schema: Schema.Attribute.Boolean &
+      Schema.Attribute.DefaultTo<false>;
+    question: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 200;
+      }>;
+  };
+}
+
+export interface TripSeason extends Struct.ComponentSchema {
+  collectionName: 'components_trip_seasons';
+  info: {
+    description: 'A season in which the trip runs well';
+    displayName: 'Season';
+    icon: 'sun';
+  };
+  attributes: {
+    season: Schema.Attribute.Enumeration<
+      ['spring', 'summer-monsoon', 'autumn', 'winter']
+    > &
+      Schema.Attribute.Required;
+  };
+}
+
 declare module '@strapi/strapi' {
   export namespace Public {
     export interface ComponentSchemas {
@@ -278,6 +323,8 @@ declare module '@strapi/strapi' {
       'shared.slider': SharedSlider;
       'shared.social-link': SharedSocialLink;
       'shared.top-bar': SharedTopBar;
+      'trip.qa-block': TripQaBlock;
+      'trip.season': TripSeason;
     }
   }
 }

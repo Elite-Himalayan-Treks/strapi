@@ -38,6 +38,8 @@
     "src/admin/",
     // Do not include test files
     "**/*.test.*",
+    // Standalone migration scripts (run with node --experimental-strip-types), not part of the server build
+    "scripts/migration/",
     // Do not include plugins in the server compilation
     "src/plugins/**"
   ]

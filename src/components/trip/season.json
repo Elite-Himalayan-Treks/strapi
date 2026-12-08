@@ -1,0 +1,17 @@
+{
+  "collectionName": "components_trip_seasons",
+  "info": {
+    "displayName": "Season",
+    "icon": "sun",
+    "description": "A season in which the trip runs well"
+  },
+  "options": {},
+  "attributes": {
+    "season": {
+      "type": "enumeration",
+      "enum": ["spring", "summer-monsoon", "autumn", "winter"],
+      "required": true
+    }
+  },
+  "config": {}
+}

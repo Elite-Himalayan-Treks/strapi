@@ -150,6 +150,125 @@
       "target": "api::fixed-departure.fixed-departure",
       "mappedBy": "trip"
     },
+    "service_type": {
+      "type": "enumeration",
+      "enum": [
+        "trekking",
+        "tour",
+        "peak-climbing"
+      ],
+      "default": "trekking",
+      "required": true
+    },
+    "destination_ref": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::destination.destination",
+      "inversedBy": "trips"
+    },
+    "max_altitude_m": {
+      "type": "integer",
+      "min": 0,
+      "max": 8849
+    },
+    "best_seasons": {
+      "type": "component",
+      "component": "trip.season",
+      "repeatable": true
+    },
+    "fitness_level": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "accommodation": {
+      "type": "string",
+      "maxLength": 255
+    },
+    "meals": {
+      "type": "string",
+      "maxLength": 255
+    },
+    "transportation": {
+      "type": "string",
+      "maxLength": 255
+    },
+    "minimum_age": {
+      "type": "integer",
+      "min": 0,
+      "max": 99
+    },
+    "price_notes": {
+      "type": "text",
+      "maxLength": 1000
+    },
+    "price_tiers": {
+      "type": "component",
+      "component": "shared.price-tier",
+      "repeatable": true
+    },
+    "highlight_items": {
+      "type": "component",
+      "component": "shared.highlights",
+      "repeatable": true
+    },
+    "itinerary_days": {
+      "type": "component",
+      "component": "shared.itienary",
+      "repeatable": true
+    },
+    "includes": {
+      "type": "component",
+      "component": "shared.cost-item",
+      "repeatable": true
+    },
+    "excludes": {
+      "type": "component",
+      "component": "shared.cost-item",
+      "repeatable": true
+    },
+    "qa_blocks": {
+      "type": "component",
+      "component": "trip.qa-block",
+      "repeatable": true
+    },
+    "gear_list": {
+      "type": "component",
+      "component": "shared.equipment",
+      "repeatable": true
+    },
+    "altitude_safety": {
+      "type": "richtext"
+    },
+    "insurance_note": {
+      "type": "text",
+      "maxLength": 2000
+    },
+    "visa_info": {
+      "type": "richtext"
+    },
+    "video_url": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "route_map_image": {
+      "type": "media",
+      "multiple": false,
+      "allowedTypes": [
+        "images"
+      ]
+    },
+    "elevation_profile": {
+      "type": "media",
+      "multiple": false,
+      "allowedTypes": [
+        "images"
+      ]
+    },
+    "related_trips": {
+      "type": "relation",
+      "relation": "manyToMany",
+      "target": "api::trip.trip"
+    },
     "seo": {
       "type": "component",
       "component": "shared.seo",
