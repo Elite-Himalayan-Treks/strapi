@@ -1,5 +1,8 @@
 'use strict';
 
+// Superseded for fresh databases: these indexes are now also ensured at every start by src/utils/db-indexes.ts
+// (on a new database this migration runs before the tables exist and skips). Kept as history.
+
 /**
  * T-1.08: indexes for the lookups the frontend makes on every page: by slug (detail pages and
  * filters) and the trip listing filters. Strapi's schema does not declare these, and its schema

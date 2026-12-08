@@ -1,5 +1,8 @@
 'use strict';
 
+// Superseded for fresh databases: these indexes are now also ensured at every start by src/utils/db-indexes.ts
+// (on a new database this migration runs before the tables exist and skips). Kept as history.
+
 /**
  * Real database unique indexes for bookings (T-1.04 review finding).
  * Strapi's `"unique": true` in schema.json is only an application-level check, so two concurrent

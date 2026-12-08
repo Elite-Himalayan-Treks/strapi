@@ -12,6 +12,15 @@
  *   SKIP_IMAGES=1   skip remote image download (SVG placeholders only)
  */
 
+// DEPRECATED (T-1.13): use `npm run seed` (scripts/seed/), which never deletes. This script wipes all content and
+// media and re-creates the pre-rebrand "Nepal Trails" data, invented registration/licence documents and Unsplash
+// images, all removed by owner decision (T-1.09, D-006). It only runs when explicitly confirmed.
+if (process.env.SEED_TESTDATA_CONFIRM_WIPE !== 'yes') {
+  console.error('seed-testdata.js is deprecated and wipes all CMS content. Use `npm run seed` instead.');
+  console.error('To run it anyway on a throwaway database: SEED_TESTDATA_CONFIRM_WIPE=yes npm run seed:testdata');
+  process.exit(1);
+}
+
 const fs = require('fs');
 const os = require('os');
 const path = require('path');

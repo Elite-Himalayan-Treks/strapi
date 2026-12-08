@@ -1,6 +1,7 @@
 import type { Core } from '@strapi/strapi';
 import { isBookingEnabled } from './middlewares/booking-gate';
 import { planRolePermissions, PUBLIC_KILL_SWITCH_ACTIONS } from './utils/permissions-matrix';
+import { INDEXES, createIndexSql, missingIndexes } from './utils/db-indexes';
 
 type CmSettingsPatch = {
   mainField: string;
@@ -147,10 +148,32 @@ async function ensureRegistrationDisabled(strapi: Core.Strapi) {
   }
 }
 
+/** Creates the indexes in src/utils/db-indexes.ts that are missing (fresh databases, T-1.13). Two catalog queries when nothing is missing. */
+async function ensureIndexes(strapi: Core.Strapi) {
+  const knex = strapi.db.connection;
+  const tables = [...new Set(INDEXES.map((i) => i.table))];
+  const [indexRows, columnRows] = await Promise.all([
+    knex('pg_indexes').select('indexname').whereIn('tablename', tables).andWhereRaw('schemaname = current_schema()'),
+    knex('information_schema.columns')
+      .select('table_name', 'column_name')
+      .whereIn('table_name', tables)
+      .andWhereRaw('table_schema = current_schema()'),
+  ]);
+  const missing = missingIndexes(
+    new Set(indexRows.map((r: { indexname: string }) => r.indexname)),
+    new Set(columnRows.map((r: { table_name: string; column_name: string }) => `${r.table_name}.${r.column_name}`)),
+  );
+  for (const spec of missing) {
+    await knex.raw(createIndexSql(spec));
+    strapi.log.info(`[bootstrap] Created index ${spec.name}`);
+  }
+}
+
 export default {
   register(/* { strapi }: { strapi: Core.Strapi } */) {},
 
   async bootstrap({ strapi }: { strapi: Core.Strapi }) {
+    await ensureIndexes(strapi);
     await ensureContentManagerConfigs(strapi);
     await syncRolePermissions(strapi);
     await ensureRegistrationDisabled(strapi);
