@@ -5,6 +5,10 @@
  *   npm run seed -- --dry-run          report what would change, write nothing
  *   npm run seed -- --update           also overwrite entries that already exist (same slug) with the fixture
  *   npm run seed -- --fixture <file>   use another fixture file (default scripts/seed/fixture.json)
+ *   npm run seed -- --force            run again on a database that was already seeded (fills in missing entries)
+ *
+ * Runs once per database: a successful run records a marker, and later runs exit without changes unless
+ * --force or --update is given. Entries an editor deleted or renamed therefore stay deleted.
  *
  * Safety:
  *   - Never deletes anything. Entries are matched by natural key (slug; FAQ question), so a second run creates nothing.
@@ -13,9 +17,8 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { createStrapi, compileStrapi } = require('@strapi/strapi');
 const {
-  COLLECTIONS, SINGLES, KEY_FIELD, DEFERRED_RELATIONS, seededRelations, hasDraftAndPublish, drainDatabase,
+  COLLECTIONS, SINGLES, KEY_FIELD, DEFERRED_RELATIONS, seededRelations, hasDraftAndPublish, drainDatabase, loadStrapi,
 } = require('./seed-shared.ts');
 
 type Row = Record<string, any>;
@@ -23,6 +26,8 @@ type Row = Record<string, any>;
 const args = new Set(process.argv.slice(2));
 const DRY = args.has('--dry-run');
 const UPDATE = args.has('--update');
+const FORCE = args.has('--force');
+const MARKER = { type: 'core', name: 'elite-seed' } as const;
 
 async function main() {
   if (process.env.NODE_ENV === 'production' && !args.has('--allow-production')) {
@@ -36,7 +41,15 @@ async function main() {
   console.log(`NOTE: ${fixture.meta.notice}`);
   if (DRY) console.log('Dry run: nothing will be written.');
 
-  const app = await createStrapi(await compileStrapi()).load();
+  const app = await loadStrapi();
+  const marker = app.store(MARKER);
+  const seededAt = await marker.get({ key: 'completed_at' });
+  if (seededAt && !FORCE && !UPDATE) {
+    console.log(`This database was already seeded (${seededAt}). Nothing to do; pass --force to fill in missing entries again.`);
+    await drainDatabase(app);
+    await app.destroy();
+    return;
+  }
   app.log.level = 'error';
   const summary: Record<string, { created: number; updated: number; skipped: number }> = {};
   /** uid → natural key → documentId (existing or just created) */
@@ -129,6 +142,7 @@ async function main() {
       if (!DRY) await save(uid, existing?.documentId ?? null, withRelations(uid, row));
       existing ? stats.updated++ : stats.created++;
     }
+    if (!DRY) await marker.set({ key: 'completed_at', value: new Date().toISOString() });
   } finally {
     await drainDatabase(app);
     await app.destroy();

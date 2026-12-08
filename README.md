@@ -1,3 +1,11 @@
+# Elite Himalayan Treks: Strapi backend
+
+- **Docker (Strapi + PostgreSQL + seed):** `cp .env.example .env`, set the secrets, then `docker compose up -d --build`. See [DEPLOYMENT.md](DEPLOYMENT.md) for health checks, uploads, backups and go-live settings.
+- **Without Docker:** `pnpm install`, put your settings in `.env.local`, then `pnpm develop`. Fill an empty database with `npm run seed` ([scripts/seed/README.md](scripts/seed/README.md)).
+- **Tests:** `npm test`.
+
+---
+
 # 🚀 Getting started with Strapi
 
 Strapi comes with a full featured [Command Line Interface](https://docs.strapi.io/dev-docs/cli) (CLI) which lets you scaffold and manage your project in seconds.

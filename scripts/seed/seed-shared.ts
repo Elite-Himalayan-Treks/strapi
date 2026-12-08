@@ -5,6 +5,13 @@
  * as the target's natural key (its slug), so the same file can be imported into any empty database.
  */
 
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+
+// Strapi's CommonJS build (its ESM build does not load under plain Node).
+const requireCjs = createRequire(import.meta.url);
+
 type Row = Record<string, any>;
 
 /** Content types the seed covers, in import order (relation targets first). */
@@ -138,4 +145,16 @@ export async function drainDatabase(strapi: any, maxMs = 60000): Promise<void> {
     if (idleChecks >= 5) return; // idle for ~1 s in a row
     await new Promise((r) => setTimeout(r, 200));
   }
+}
+
+/**
+ * Starts Strapi for a script. In development it compiles the project first; in the production image
+ * (NODE_ENV=production with a built `dist/`) it uses the build, since the TypeScript compiler is not installed there.
+ */
+export async function loadStrapi(): Promise<any> {
+  const { createStrapi, compileStrapi } = requireCjs('@strapi/strapi');
+  const appDir = process.cwd();
+  const distDir = path.join(appDir, 'dist');
+  const prebuilt = process.env.NODE_ENV === 'production' && fs.existsSync(path.join(distDir, 'src', 'index.js'));
+  return createStrapi(prebuilt ? { appDir, distDir } : await compileStrapi()).load();
 }

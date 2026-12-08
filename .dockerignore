@@ -1,0 +1,20 @@
+# Keep secrets, local state and build output out of the build context.
+.env
+.env.*
+!.env.example
+.git
+.gitignore
+node_modules
+dist
+build
+.strapi
+.tmp
+.cache
+*.log
+public/uploads/*
+!public/uploads/.gitkeep
+data/uploads
+db-backups
+Dockerfile
+docker-compose*.yml
+.dockerignore

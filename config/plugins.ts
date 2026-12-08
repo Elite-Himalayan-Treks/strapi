@@ -23,6 +23,10 @@ const deniedExecutableTypes = [
 ];
 
 const config = ({ env }: Core.Config.Shared.ConfigParams): Core.Config.Plugin => ({
+  // The OpenAPI docs (/documentation) describe every endpoint. Off in production unless explicitly enabled (T-1.14).
+  documentation: {
+    enabled: env.bool('DOCUMENTATION_ENABLED', env('NODE_ENV') !== 'production'),
+  },
   'users-permissions': {
     config: {
       jwtManagement: 'refresh',

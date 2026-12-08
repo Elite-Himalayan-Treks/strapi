@@ -9,14 +9,13 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { createStrapi, compileStrapi } = require('@strapi/strapi');
-const { COLLECTIONS, SINGLES, KEY_FIELD, buildPopulate, toFixture, drainDatabase } = require('./seed-shared.ts');
+const { COLLECTIONS, SINGLES, KEY_FIELD, buildPopulate, toFixture, drainDatabase, loadStrapi } = require('./seed-shared.ts');
 
 const outArg = process.argv.indexOf('--out');
 const OUT = outArg > 0 ? path.resolve(process.argv[outArg + 1]) : path.join(__dirname, 'fixture.json');
 
 async function main() {
-  const app = await createStrapi(await compileStrapi()).load();
+  const app = await loadStrapi();
   app.log.level = 'error';
   const fixture: Record<string, any> = {
     meta: {

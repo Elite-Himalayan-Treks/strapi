@@ -1,0 +1,80 @@
+# Local / self-hosted backend: Strapi + PostgreSQL + an uploads volume (T-1.14).
+#
+#   cp .env.example .env                       # fill in the secrets (see the comments there)
+#   docker compose --profile seed up -d --build  # first run on an empty database: with placeholder content
+#   docker compose up -d                         # later runs, and any database with real content
+#
+# Order: postgres (healthy) → seed (with --profile seed; runs once per database, then exits) → strapi
+# (http://127.0.0.1:1337, /admin). Never enable the seed profile against a production database. Data lives in the named volumes;
+# `docker compose down` keeps them, `docker compose down -v` deletes them.
+# A production stack with HTTPS and a reverse proxy is Phase 6 (docker-compose.prod.yml).
+
+x-strapi: &strapi
+  image: elite-himalayan-strapi:local
+  env_file:
+    # Override with STRAPI_ENV_FILE=/path/to/file (e.g. for a test stack).
+    - path: ${STRAPI_ENV_FILE:-.env}
+      required: true
+  environment:
+    # The compose database wins over any DATABASE_URL in .env.
+    DATABASE_URL: ""
+    DATABASE_HOST: postgres
+    DATABASE_PORT: "5432"
+    DATABASE_NAME: ${DATABASE_NAME:-strapi}
+    DATABASE_USERNAME: ${DATABASE_USERNAME:-strapi}
+    DATABASE_PASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD in .env}
+    DATABASE_SSL: "false"
+    NODE_ENV: production
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:17.11-alpine
+    environment:
+      POSTGRES_DB: ${DATABASE_NAME:-strapi}
+      POSTGRES_USER: ${DATABASE_USERNAME:-strapi}
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    # Not published to the host. For local inspection uncomment:
+    # ports: ["127.0.0.1:5433:5432"]
+
+  seed:
+    <<: *strapi
+    # Opt-in: `docker compose --profile seed up -d`. The seed runs once per database (it records a marker)
+    # and never deletes; later runs do nothing unless `--update`/`--force` is passed by hand.
+    profiles: ["seed"]
+    # Same image as `strapi` (built once there); compose builds before it starts anything.
+    pull_policy: never
+    command: ["node", "--experimental-strip-types", "scripts/seed/seed.ts", "--allow-production"]
+    restart: "no"
+
+  strapi:
+    <<: *strapi
+    build: .
+    ports:
+      # Loopback only: put a reverse proxy (HTTPS) in front. Set STRAPI_BIND=0.0.0.0 to expose it directly.
+      - "${STRAPI_BIND:-127.0.0.1}:${STRAPI_PORT:-1337}:1337"
+    volumes:
+      # Used only when Cloudinary is not configured (local upload provider).
+      - uploads:/opt/app/public/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      seed:
+        condition: service_completed_successfully
+        # Only when the seed profile is enabled; otherwise Strapi starts without it.
+        required: false
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  uploads:

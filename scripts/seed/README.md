@@ -29,6 +29,7 @@ It also holds the site settings, homepage, header, footer and About texts.
 npm run seed                      # create what is missing and publish it
 npm run seed -- --dry-run         # report only, write nothing
 npm run seed -- --update          # also overwrite entries with the same slug from the fixture
+npm run seed -- --force           # run again on a database that was already seeded
 npm run seed:export               # rewrite fixture.json from the database's published content
 ```
 
@@ -36,7 +37,9 @@ npm run seed:export               # rewrite fixture.json from the database's pub
 
 ## How it behaves
 
-- **Safe to re-run:** entries are matched by slug (FAQs by their question). A second run creates nothing, and the seed never deletes.
+- **Runs once per database:** a successful run records a marker in Strapi's store. Later runs exit without changes unless `--force` or `--update` is given, so an entry an editor deleted or renamed is not brought back.
+- **Matched by slug:** entries are matched by slug (FAQs by their question). Even with `--force`, existing entries are skipped, and the seed never deletes.
+- **Docker:** the compose `seed` service is opt-in (`docker compose --profile seed up -d`). Never enable it against a production database.
 - **Relations:** stored as slugs and resolved on import, so the file works in any database.
 - **Production:** the seed refuses to run when `NODE_ENV=production` unless you pass `--allow-production`.
 - **Old script:** `scripts/seed-testdata.js` is deprecated. It wipes all content and re-creates the pre-rebrand data, so it only runs with `SEED_TESTDATA_CONFIRM_WIPE=yes`.
