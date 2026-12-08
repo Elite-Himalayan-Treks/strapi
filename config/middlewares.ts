@@ -33,7 +33,7 @@ const config = ({ env }: Core.Config.Shared.ConfigParams): Core.Config.Middlewar
     },
   },
   'global::booking-gate',
-  'strapi::poweredBy',
+  // 'strapi::poweredBy' removed (T-1.15): no X-Powered-By header advertising the framework.
   'strapi::query',
   'strapi::body',
   'strapi::session',
