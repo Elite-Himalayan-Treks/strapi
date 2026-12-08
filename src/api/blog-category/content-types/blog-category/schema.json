@@ -1,9 +1,9 @@
 {
   "kind": "collectionType",
-  "collectionName": "blog_catagories",
+  "collectionName": "blog_categories",
   "info": {
-    "singularName": "blog-catagory",
-    "pluralName": "blog-catagories",
+    "singularName": "blog-category",
+    "pluralName": "blog-categories",
     "displayName": "Blog Category"
   },
   "options": {
@@ -24,7 +24,7 @@
       "type": "relation",
       "relation": "oneToMany",
       "target": "api::blog.blog",
-      "mappedBy": "catagory"
+      "mappedBy": "category"
     }
   }
 }

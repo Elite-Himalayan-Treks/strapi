@@ -20,10 +20,10 @@
       "targetField": "title",
       "required": true
     },
-    "catagory": {
+    "category": {
       "type": "relation",
       "relation": "manyToOne",
-      "target": "api::blog-catagory.blog-catagory",
+      "target": "api::blog-category.blog-category",
       "inversedBy": "blogs"
     },
     "author": {

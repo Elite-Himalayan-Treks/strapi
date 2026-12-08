@@ -5,7 +5,7 @@
     "singularName": "global",
     "pluralName": "globals",
     "displayName": "Global",
-    "description": "Define global settings"
+    "description": "Deprecated: not read by the website. Use Site Setting (name, contacts, disclosure, default SEO)."
   },
   "options": {
     "draftAndPublish": false

@@ -505,13 +505,13 @@ export interface ApiActivityActivity extends Struct.CollectionTypeSchema {
   };
 }
 
-export interface ApiBlogCatagoryBlogCatagory
+export interface ApiBlogCategoryBlogCategory
   extends Struct.CollectionTypeSchema {
-  collectionName: 'blog_catagories';
+  collectionName: 'blog_categories';
   info: {
     displayName: 'Blog Category';
-    pluralName: 'blog-catagories';
-    singularName: 'blog-catagory';
+    pluralName: 'blog-categories';
+    singularName: 'blog-category';
   };
   options: {
     draftAndPublish: true;
@@ -524,7 +524,7 @@ export interface ApiBlogCatagoryBlogCatagory
     locale: Schema.Attribute.String & Schema.Attribute.Private;
     localizations: Schema.Attribute.Relation<
       'oneToMany',
-      'api::blog-catagory.blog-catagory'
+      'api::blog-category.blog-category'
     > &
       Schema.Attribute.Private;
     name: Schema.Attribute.String & Schema.Attribute.Required;
@@ -548,9 +548,9 @@ export interface ApiBlogBlog extends Struct.CollectionTypeSchema {
   };
   attributes: {
     author: Schema.Attribute.String;
-    catagory: Schema.Attribute.Relation<
+    category: Schema.Attribute.Relation<
       'manyToOne',
-      'api::blog-catagory.blog-catagory'
+      'api::blog-category.blog-category'
     >;
     content: Schema.Attribute.Blocks;
     createdAt: Schema.Attribute.DateTime;
@@ -853,7 +853,7 @@ export interface ApiFooterFooter extends Struct.SingleTypeSchema {
 export interface ApiGlobalGlobal extends Struct.SingleTypeSchema {
   collectionName: 'globals';
   info: {
-    description: 'Define global settings';
+    description: 'Deprecated: not read by the website. Use Site Setting (name, contacts, disclosure, default SEO).';
     displayName: 'Global';
     pluralName: 'globals';
     singularName: 'global';
@@ -2047,7 +2047,7 @@ declare module '@strapi/strapi' {
       'admin::user': AdminUser;
       'api::about.about': ApiAboutAbout;
       'api::activity.activity': ApiActivityActivity;
-      'api::blog-catagory.blog-catagory': ApiBlogCatagoryBlogCatagory;
+      'api::blog-category.blog-category': ApiBlogCategoryBlogCategory;
       'api::blog.blog': ApiBlogBlog;
       'api::booking.booking': ApiBookingBooking;
       'api::company.company': ApiCompanyCompany;
