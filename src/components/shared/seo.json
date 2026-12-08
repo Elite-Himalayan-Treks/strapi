@@ -10,11 +10,11 @@
   "attributes": {
     "metaTitle": {
       "type": "string",
-      "required": true
+      "maxLength": 60
     },
     "metaDescription": {
       "type": "text",
-      "required": true
+      "maxLength": 160
     },
     "shareImage": {
       "type": "media",
@@ -28,7 +28,15 @@
       "type": "string"
     },
     "canonical": {
-      "type": "string"
+      "type": "string",
+      "maxLength": 500
+    },
+    "noindex": {
+      "type": "boolean",
+      "default": false
+    },
+    "structured_data_override": {
+      "type": "json"
     }
   }
 }
