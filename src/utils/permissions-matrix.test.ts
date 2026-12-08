@@ -75,3 +75,19 @@ test('duplicate rows for the same action are reduced to one', () => {
   const plan = planRolePermissions('public', existing, { bookingEnabled: false, grantedFlags: inquiryFlag });
   assert.deepEqual(plan.revoke, [{ id: 999, action: 'api::trip.trip.find' }]);
 });
+
+test('flag unset but inquiry create already present: flag is recorded, no second row', () => {
+  const plan = planRolePermissions('public', rows([...PUBLIC_READ_ACTIONS, 'api::inquiry.inquiry.create']), {
+    bookingEnabled: false,
+    grantedFlags: noFlags,
+  });
+  assert.deepEqual(plan.grant, []);
+  assert.deepEqual(plan.markFlags, ['inquiry_create_granted']);
+});
+
+test('duplicate inquiry create rows are reduced to one and the action is kept', () => {
+  const existing = [...rows([...PUBLIC_READ_ACTIONS, 'api::inquiry.inquiry.create']), { id: 500, action: 'api::inquiry.inquiry.create' }];
+  const plan = planRolePermissions('public', existing, { bookingEnabled: false, grantedFlags: inquiryFlag });
+  assert.deepEqual(plan.revoke, [{ id: 500, action: 'api::inquiry.inquiry.create' }]);
+  assert.deepEqual(plan.grant, []);
+});

@@ -111,17 +111,21 @@ async function syncRolePermissions(strapi: Core.Strapi) {
 
   for (const type of ['public', 'authenticated'] as const) {
     const role = await roleQuery.findOne({ where: { type } });
-    if (!role) continue;
+    if (!role) {
+      strapi.log.warn(`[permissions] Role "${type}" not found; its permissions were not checked`);
+      continue;
+    }
     const existing = (await permissionQuery.findMany({ where: { role: role.id } })) as { id: number; action: string }[];
     const plan = planRolePermissions(type, existing, { bookingEnabled: isBookingEnabled(), grantedFlags });
 
-    for (const perm of plan.revoke) {
-      await permissionQuery.delete({ where: { id: perm.id } });
-      strapi.log.info(`[permissions] Revoked ${type}: ${perm.action}`);
-    }
+    // Grants first: if the DB drops mid-way, the role is never left with fewer permissions than the site needs.
     for (const action of plan.grant) {
       await permissionQuery.create({ data: { action, role: role.id } });
       strapi.log.info(`[permissions] Granted ${type}: ${action}`);
+    }
+    for (const perm of plan.revoke) {
+      await permissionQuery.delete({ where: { id: perm.id } });
+      strapi.log.info(`[permissions] Revoked ${type}: ${perm.action}`);
     }
     for (const key of plan.markFlags) await flags.set({ key, value: true });
   }
