@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  check:
+    name: Type-check and test
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: strapi_test
+          POSTGRES_USER: strapi
+          POSTGRES_PASSWORD: test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U strapi"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_HOST: localhost
+      DATABASE_PORT: "5432"
+      DATABASE_NAME: strapi_test
+      DATABASE_USERNAME: strapi
+      DATABASE_PASSWORD: test_password
+      DATABASE_SSL: "false"
+      APP_KEYS: test_key_1,test_key_2,test_key_3,test_key_4
+      API_TOKEN_SALT: test_api_token_salt_32chars_padded
+      ADMIN_JWT_SECRET: test_admin_jwt_secret_32chars_pad
+      JWT_SECRET: test_jwt_secret_32chars_paddedxxx
+      TRANSFER_TOKEN_SALT: test_transfer_token_salt_32chars_
+      ENCRYPTION_KEY: test_encryption_key_32chars_padx
+      BOOKING_ENABLED: "false"
+      NODE_ENV: test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Type-check
+        run: node node_modules/typescript/bin/tsc --noEmit
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build admin
+        run: node_modules/.bin/strapi build --no-optimization

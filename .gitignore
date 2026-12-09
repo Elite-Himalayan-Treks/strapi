@@ -137,3 +137,12 @@ build
 # Env files: only .env.example is tracked
 .env*
 !.env.example
+
+############################
+# Phase 5 scripts / temp
+############################
+
+# Downloaded images and other large temp files
+tmp/
+# Fixture point-in-time backups (kept locally, not needed in repo)
+scripts/seed/fixture.*-backup-*.json
